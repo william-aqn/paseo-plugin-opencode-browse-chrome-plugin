@@ -391,7 +391,8 @@ export function createTools({
           warnings += notes;
           const end = offset + text.length;
           const more = end < length ? `\nThis is not all: characters ${offset} to ${end} of ${length}. Go on with offset ${end}.` : "";
-          return missing + fromSite(`${title}\n${url}\n\n${text}\n\n${warnings}`) + advice(warnings, settings) + more;
+          const empty = length ? "" : "\nThe page has no text that can be read. It may still be loading, or be a PDF or a picture: look at it with user_chrome_screenshot.";
+          return missing + fromSite(`${title}\n${url}\n\n${text}\n\n${warnings}`) + advice(warnings, settings) + more + empty;
         }),
     ),
 

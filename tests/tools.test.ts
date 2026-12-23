@@ -407,6 +407,13 @@ test("clicks and types only when the settings let it", async () => {
   assert.equal(calls("navigate")[1]?.readOnly, true);
 });
 
+test("sends the agent to a screenshot when a page has no text", async () => {
+  const { agent } = start({ sites: "any" }, { "https://example.com/bill.pdf": { title: "bill.pdf", text: "" } });
+  const reader = agent("reader");
+  await reader.call("open", { url: "https://example.com/bill.pdf" });
+  assert.match((await reader.call("read", { tab: 1 })).text ?? "", /or be a PDF or a picture: look at it with user_chrome_screenshot/);
+});
+
 test("scrolls whatever part of a real page scrolls", { skip: !chrome && "Chrome is not installed here" }, async () => {
   const { agent, calls } = start({ sites: "any" });
   const reader = agent("reader");
