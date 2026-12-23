@@ -228,6 +228,8 @@ export interface PageText {
   text: string;
   /** Length of the whole text; more than `text.length` when it was cut. */
   length: number;
+  /** Anything else browse said, for example that it kept the page from going to another site. */
+  notes?: string;
 }
 
 export interface BrowseTab {
@@ -241,15 +243,21 @@ export interface BrowseTab {
   handoff?: { message: string };
 }
 
-/** Runs in the page. It is fixed text: nothing from the caller but two numbers goes in. */
+/**
+ * Runs in the page. It is fixed text: nothing from the caller but two numbers goes in. It leaves out menus and the like
+ * when the page marks one part as the main one.
+ */
 const pageText = (offset: number, limit: number) => `(() => {
-  const main = document.querySelector("main, [role=main], article");
-  const inner = (main?.innerText ?? "").trim();
+  const shown = (selector) => [...document.querySelectorAll(selector)].filter((part) => part.checkVisibility());
+  const mains = shown("main, [role=main]");
+  const parts = mains.length ? mains : shown("article");
+  const inner = (parts.length === 1 && parts[0].innerText?.trim()) || "";
   const text = (inner.length > 200 ? inner : (document.body?.innerText ?? "").trim()).replace(/\\n{3,}/g, "\\n\\n");
   return { url: location.href, title: document.title, length: text.length, text: text.slice(${offset}, ${offset + limit}) };
 })()`;
 
 const list = <T>(value: unknown) => (Array.isArray(value) ? (value as T[]) : []);
+const lines = (...parts: (string | undefined)[]) => parts.filter(Boolean).join("\n") || undefined;
 
 /**
  * A connection to the person's browser. Pass `command` to skip the search for the `browse` command, and `pause` to
@@ -287,14 +295,14 @@ export function createBrowse({ command, pause = 1_000 }: { command?: string; pau
     );
     if (typeof value?.tab !== "number") throw new BrowseError("output", "browse did not say which tab it opened");
     const { tab, title, status, challenge, pending, warning } = value;
-    const said = [warning, notes];
+    let later: string | undefined;
     if (rest.readOnly) {
       // browse returns a read-only tab at once, before the page has loaded.
       const loading = json("wait_for", { tab, load: "settle", timeout }, { signal, timeout: timeout + 10_000 });
-      said.push(await loading.then((loaded) => loaded.notes, (error: Error) => error.message));
+      later = await loading.then((loaded) => loaded.notes, (error: Error) => error.message);
       if (signal?.aborted) throw reasonOf(signal);
     }
-    return { tab, url: value.url ?? url, title, status, challenge, pending, notes: said.filter(Boolean).join("\n") || undefined };
+    return { tab, url: value.url ?? url, title, status, challenge, pending, notes: lines(warning, notes, later) };
   }
 
   /** The visible text of a page: its main part, or everything when it has none. At most 45 000 characters per call. */
@@ -303,9 +311,9 @@ export function createBrowse({ command, pause = 1_000 }: { command?: string; pau
     { offset = 0, limit = MAX_TEXT, signal }: { offset?: number; limit?: number; signal?: AbortSignal } = {},
   ): Promise<PageText> {
     const expression = pageText(Math.max(0, Math.trunc(offset)), Math.min(MAX_TEXT, Math.max(1, Math.trunc(limit))));
-    const { value } = await json<PageText | null>("eval", { tab, expression, timeout: 20_000 }, { signal });
+    const { value, notes } = await json<PageText | null>("eval", { tab, expression, timeout: 20_000 }, { signal });
     if (typeof value?.text !== "string") throw new BrowseError("output", "browse did not return the page's text");
-    return value;
+    return { ...value, notes: lines(notes) };
   }
 
   async function tabs(group?: string, options?: CallOptions): Promise<BrowseTab[]> {
@@ -315,7 +323,11 @@ export function createBrowse({ command, pause = 1_000 }: { command?: string; pau
 
   /** Closes tabs by id, or every tab opened with a label together with its pop-ups. */
   async function close(target: { tab: number } | { group: string }): Promise<void> {
-    await text("tabs", { action: "close", ...target }, { timeout: 15_000 });
+    type Closed = { failed?: { tab: number; error: string }[] };
+    const { value } = await json<Closed>("tabs", { action: "close", ...target }, { timeout: 15_000 });
+    // browse reports success when at least one tab has closed.
+    const failed = list<{ tab: number; error: string }>(value?.failed);
+    if (failed.length) throw new BrowseError("tool", failed.map(({ tab, error }) => `Tab ${tab} did not close: ${error}`).join("\n"));
   }
 
   async function status(options?: CallOptions): Promise<BrowseStatus> {
@@ -374,7 +386,11 @@ export function createBrowse({ command, pause = 1_000 }: { command?: string; pau
   /** Reads one page and closes it. Check `challenge` and `status` before trusting the text. */
   function readPage(url: string, options: OpenOptions & { limit?: number } = {}): Promise<OpenedPage & PageText> {
     const { limit, ...rest } = options;
-    return withPage(url, async (page) => ({ ...page, ...(await read(page.tab, { limit, signal: rest.signal })) }), rest);
+    const work = async (page: OpenedPage) => {
+      const text = await read(page.tab, { limit, signal: rest.signal });
+      return { ...page, ...text, notes: lines(page.notes, text.notes) };
+    };
+    return withPage(url, work, rest);
   }
 
   return { text, json, open, read, tabs, close, status, withPage, readPage };

@@ -40,24 +40,35 @@ const fail = (message) => {
   process.exitCode = 1;
 };
 
-function refusal(rules, address) {
+/** Why a tab with a list of sites may not show an address. `local` is the reason when only a wildcard allows a site. */
+function refusal(rules, address, local) {
+  if (!rules) return;
   const { hostname, host, port, protocol } = new URL(address);
   const wanted = port || (protocol === "https:" ? "443" : "80");
-  const allowed = rules?.some((rule) => {
+  const matching = rules.filter((rule) => {
     const [, wildcard, site, only] = /^(\*\.)?(.*?)(?::(\d+))?$/.exec(rule);
     return (!only || only === wanted) && (hostname === site || (wildcard && hostname.endsWith(`.${site}`)));
   });
-  return !rules || allowed ? undefined : `${host} is not in the allowed origins (${rules.join(", ")})`;
+  if (!matching.length) return `${host} is not in the allowed origins (${rules.join(", ")})`;
+  return matching.every((rule) => rule.startsWith("*.")) ? local : undefined;
 }
 
-/** The page at an address, following a redirect the way browse does: it stops at a site that is not allowed. */
+/** Takes a tab to an address and on to where that redirects. Returns what browse says when it stops at a site that is not allowed. */
 function visit(state, tab, address) {
-  const page = state.pages[address] ?? {};
-  const url = page.redirect ?? address;
-  const reason = refusal(tab.allowedOrigins, url);
-  if (reason) return `Domain allowlist: tab ${tab.tab} started to navigate to ${url}, but ${reason}; browse stopped it. Ask the user before going elsewhere.`;
-  tab.url = url;
-  tab.title = state.pages[url]?.title ?? "A page";
+  const ask = "Ask the user before going elsewhere.";
+  const stopped = refusal(tab.allowedOrigins, address);
+  if (stopped) return `Domain allowlist: tab ${tab.tab} started to navigate to ${address}, but ${stopped}; browse stopped it. ${ask}`;
+  const url = state.pages[address]?.redirect ?? address;
+  const { proxy } = state;
+  const reason = refusal(tab.allowedOrigins, url, proxy && `its document came from the private address ${proxy} (name it exactly in the allowlist to allow it)`);
+  Object.assign(tab, reason ? { url: "about:blank", title: "" } : { url, title: state.pages[url]?.title ?? "A page" });
+  if (reason) return `Domain allowlist: tab ${tab.tab} went to ${url}, but ${reason}; browse sent the tab back to about:blank. ${ask}`;
+}
+
+/** What browse answers to nearly everything while the page has a message box open. */
+function boxOn(state, tab) {
+  const { alert } = state.pages[tab?.url] ?? {};
+  return alert && `An alert dialog is open: ${JSON.stringify(alert)}. The page is paused until it is answered: call dialog with action "accept" or "dismiss".`;
 }
 
 const tools = {
@@ -65,36 +76,76 @@ const tools = {
     update((state) => {
       const picked = state.tabs.filter((item) => (group ? item.group === group : tab ? item.tab === tab : true));
       if (action === "list") return print({ tabs: picked });
-      state.tabs = state.tabs.filter((item) => !picked.includes(item));
-      print({ closed: picked.map((item) => item.tab) });
+      const closed = picked.filter((item) => item.tab !== state.stuck).map((item) => item.tab);
+      state.tabs = state.tabs.filter((item) => !closed.includes(item.tab));
+      if (closed.length === picked.length) return print({ closed });
+      // Closing some of the tabs counts as success.
+      const failed = [{ tab: state.stuck, error: "the browser didn't close it within 10 s" }];
+      (closed.length ? print : fail)({ closed, failed });
     }),
 
-  navigate: ({ url, tab: id, group, allowedOrigins, readOnly }) =>
-    update((state) => {
-      let tab = state.tabs.find((item) => item.tab === id);
-      if (id && !tab) return fail(`No tab ${id}`);
-      if (tab?.readOnly) return fail("browse blocked navigate: this tab is read-only.");
-      const isNew = !tab;
-      tab ??= { tab: state.next++, title: "", lent: false, group, allowedOrigins, readOnly };
-      const reason = refusal(tab.allowedOrigins, url);
+  async navigate({ url, tab: id, group, allowedOrigins, readOnly }) {
+    const opened = await update((state) => {
+      const old = state.tabs.find((item) => item.tab === id);
+      if (id && !old) return fail(`No tab ${id}`);
+      if (old?.readOnly) return fail("browse blocked navigate: this tab is read-only.");
+      if (boxOn(state, old)) return fail(boxOn(state, old));
+      const { names } = state;
+      const local = names && `${new URL(url).hostname} resolves to the private address ${names}; allow it by naming that exact host`;
+      const reason = refusal(old ? old.allowedOrigins : allowedOrigins, url, local);
       if (reason) return fail(`browse blocked navigate: the new tab has a domain allowlist and ${reason}.`);
+      const { broken, slow } = state.pages[url] ?? {};
+      if (broken && !readOnly) return fail(`Navigation to ${url} failed: net::ERR_NAME_NOT_RESOLVED`);
+      const tab = old ?? { tab: state.next++, url: "about:blank", title: "", lent: false, group, allowedOrigins, readOnly, warnings: [] };
+      if (!old) state.tabs.push(tab);
+      // Read-only tabs open straight at the address, and browse leaves them open when that fails.
+      if (broken) return fail(`Opened tab ${tab.tab}, but loading ${url} failed: net::ERR_NAME_NOT_RESOLVED`);
+      return { tab: tab.tab, slow };
+    });
+    if (!opened) return;
+    if (opened.slow === "never") await sleep(60_000);
+    await update((state) => {
+      const tab = state.tabs.find((item) => item.tab === opened.tab);
+      if (opened.slow) {
+        const warning = `The navigation to ${url} did not finish; it is still loading, and the tab still shows ${tab.url}.`;
+        return print({ pending: url, url: tab.url, tab: tab.tab, warning });
+      }
       const stopped = visit(state, tab, url);
-      if (stopped) return fail(stopped);
-      if (isNew) state.tabs.push(tab);
+      // The tab stays open. For a read-only one this is only a warning.
+      if (stopped && !tab.readOnly) return fail(stopped);
       const { status = 200, challenge } = state.pages[tab.url] ?? {};
-      print({ tab: tab.tab, browser: "chrome", url: tab.url, title: tab.title, ...(readOnly ? {} : { status, challenge }) });
-      if (state.warning) print(`Warning: ${state.warning}`);
-    }),
+      print({ tab: tab.tab, browser: "chrome", url: tab.url, title: tab.title, ...(tab.readOnly ? {} : { status, challenge }) });
+      tab.warnings.push(...[stopped, state.warning].filter(Boolean));
+    });
+    return opened.tab;
+  },
 
-  wait_for: ({ text }) => (text === "never" ? fail("Timed out waiting for text") : print({ ok: true, waitedMs: 1 })),
+  wait_for: ({ tab: id, text }) =>
+    update((state) => {
+      const tab = state.tabs.find((item) => item.tab === id);
+      const { next } = state.pages[tab?.url] ?? {};
+      const stopped = next && text && visit(state, tab, next);
+      if (stopped) tab.warnings.push(stopped);
+      if (stopped || text === "never") return fail("Timed out waiting for text");
+      print({ ok: true, waitedMs: 1 });
+    }),
 
   eval: ({ tab: id, expression }) =>
     update((state) => {
       const tab = state.tabs.find((item) => item.tab === id);
       if (!tab) return fail(`No tab ${id}`);
-      const { text = "Some text", main, alert } = state.pages[tab.url] ?? {};
-      if (alert) return fail(`An alert dialog is open: "${alert}". The page is paused until it is answered: call dialog with action "accept" or "dismiss".`);
-      const document = { title: tab.title, body: { innerText: text }, querySelector: () => (main ? { innerText: main } : null) };
+      if (boxOn(state, tab)) return fail(boxOn(state, tab));
+      const { text = "Some text", main } = state.pages[tab.url] ?? {};
+      // There is nothing to scroll here. The scripts run in real pages in chrome.ts.
+      if (expression.includes("scrollBy")) {
+        const atBottom = expression.includes("top: area.scrollHeight");
+        return print(JSON.stringify({ moved: true, atBottom }));
+      }
+      const document = {
+        title: tab.title,
+        body: { innerText: text },
+        querySelectorAll: (selector) => (main && selector.startsWith("main") ? [{ innerText: main, checkVisibility: () => true }] : []),
+      };
       print(JSON.stringify(vm.runInNewContext(expression, { document, location: { href: tab.url } })));
     }),
 
@@ -107,12 +158,11 @@ const tools = {
       const target = state.pages[tab.url]?.links?.[ref];
       const stopped = target && visit(state, tab, target);
       print({ clicked: ref, url: tab.url, ...(target && !stopped ? { navigated: true, title: tab.title } : {}) });
-      if (stopped) print(`Warning: ${stopped}`);
+      if (stopped) tab.warnings.push(stopped);
     }),
 
   fill: ({ ref, value }) => print({ filled: [{ target: ref, value }] }),
   press: ({ key }) => print({ pressed: key }),
-  scroll: ({ to, deltaY }) => print({ scrollY: deltaY ?? 0, atBottom: to === "bottom" }),
 
   dialog: ({ tab: id, action }) =>
     update((state) => {
@@ -121,7 +171,6 @@ const tools = {
       print({ handled: { type: "alert", message: page.alert, action } });
       delete page.alert;
     }),
-
 
   async screenshot() {
     const path = process.argv[process.argv.indexOf("--output") + 1];
@@ -176,7 +225,12 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  await tools[name](args);
+  const used = (await tools[name](args)) ?? args.tab;
+  // The next answer about a tab carries what has happened in it.
+  await update((state) => {
+    const tab = state.tabs.find((item) => item.tab === used);
+    for (const warning of tab?.warnings?.splice(0) ?? []) print(`Warning: ${warning}`);
+  });
 }
 
 Module.runMain = main;

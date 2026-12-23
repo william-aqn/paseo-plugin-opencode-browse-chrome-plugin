@@ -86,15 +86,16 @@ const text = await chrome.withPage("https://example.com/", async ({ tab }) => {
 | --- | --- |
 | `findBrowse()` | Finds the `browse` command, even if Paseo was started from a menu with a short `PATH`. It skips `/usr/bin/browse` of Debian and Ubuntu, which is another program. |
 | `status()` | Tells whether a browser is connected. Starts nothing. |
-| `readPage(url)` | Opens a page in a background tab, returns its text and closes the tab. |
+| `readPage(url)` | Opens a page in a background tab, returns the text of its main part and closes the tab. |
 | `withPage(url, work)` | Opens a page, runs your steps and closes the tab. |
 | `open`, `read`, `tabs`, `close` | The single steps, when you want to keep a tab open. You close it. |
 | `text(tool, args)`, `json(tool, args)` | Calls any other tool of browse. `json` copes with the notes that browse prints after its JSON. |
 
 - `readPage` and `withPage` take pages one at a time with a pause of a second, so that a long list does not flood a site from the person's account.
+- A page can lead elsewhere, ask for a sign-in or answer too late. Look at `url`, `status`, `challenge`, `pending` and `notes`, which has browse's warnings, before you rely on the text.
 - Every failure is a `BrowseError`, and its `kind` says which: `not-installed`, `tool`, `unsupported`, `service`, `timeout`, `arguments` or `output`.
 - A request from a plugin's screen has 30 seconds in Paseo, and a page can take longer. Start the reading in the background and let the screen ask for the result.
-- The module sets no limits of its own. Pass `allowedOrigins` and `readOnly` if an address or a step comes from an agent or from a page.
+- The module sets no limits of its own. Pass `allowedOrigins` and `readOnly` if an address or a step comes from an agent or from a page. When Chrome uses a proxy, browse takes every page for one of the person's own network and stops it, unless `allowedOrigins` names the exact host.
 
 ## Develop
 
@@ -107,4 +108,4 @@ npm test
 paseo plugin install /absolute/path/to/this/folder
 ```
 
-The tests need neither OpenCode Browse nor a browser: [tests/fake-browse.cjs](tests/fake-browse.cjs) stands in for the command. GitHub runs them on Linux, macOS and Windows.
+The tests need neither OpenCode Browse nor your browser: [tests/fake-browse.cjs](tests/fake-browse.cjs) stands in for the command. The scripts that run in pages are also tried in Google Chrome, if the computer has it, without a window and with an empty profile. GitHub runs the tests on Linux, macOS and Windows.

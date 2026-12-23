@@ -26,7 +26,7 @@ export default function contribute(server: PluginServerContext) {
 
   async function release(agentId: string) {
     access.cancel(agentId);
-    await tools.closeTabs(agentId);
+    await tools.release(agentId);
   }
 
   const updateAgents = addSwitches(server, { readSettings, tools, release });
@@ -36,9 +36,11 @@ export default function contribute(server: PluginServerContext) {
     const { closeTabs } = await readSettings();
     if (closeTabs === "answer" && !tools.waits(agent.id) && !access.asks(agent.id)) await tools.closeTabs(agent.id);
   });
+  // Paseo also closes agents that nobody has used for an hour. The answer to a question brings such an agent back, so
+  // the questions stay.
   server.addHook("agent.close.after", async ({ agent }) => {
     await tools.deletePictures(agent.id);
-    await release(agent.id);
+    await tools.release(agent.id);
   });
   server.addHook("agent.archive.after", async ({ agent }) => access.forget(agent.id));
 

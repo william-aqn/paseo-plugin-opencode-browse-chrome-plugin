@@ -24,6 +24,9 @@ for (const [address, prefix] of [
   LOCAL.addSubnet(address, prefix, "ipv6");
 }
 
+/** Whether a tab with this address shows a website, and not a blank page or one of the browser's own. */
+export const isWeb = (address: string) => /^https?:/.test(address);
+
 const hostOf = (url: URL) => url.hostname.replace(/\.$/, "");
 const portOf = (url: URL) => url.port || (url.protocol === "https:" ? "443" : "80");
 const bare = (host: string) => host.replace(/^\[|\]$/g, "");

@@ -6,7 +6,7 @@ import { INSTRUCTIONS, type createTools } from "./tools.ts";
 type Paseo = PluginHookContext["paseo"];
 
 /** For an agent that has its switch on but gets no tools: otherwise nobody would tell the person why. */
-const NO_TOOLS = `The user has turned on their own Chrome for you, but Paseo gives you no tools from plugins, so you cannot use it. When they ask for Chrome or their browser, tell them why: either "Enable tools" is off in Paseo's settings for this host, under "Tools & prompts", or this kind of agent cannot take such tools. Do not look for another way into their browser.`;
+const NO_TOOLS = `The user has turned on their own Chrome for you, but Paseo gives you no tools from plugins, so you cannot use it. When they ask for Chrome or their browser, tell them why: either "Enable tools" is off in Paseo's settings for this host, under "Tools & prompts", or this kind of agent cannot take such tools. After turning "Enable tools" on they have to switch Chrome off and on again next to the message box. Do not look for another way into their browser.`;
 
 export function addSwitches(
   server: PluginServerContext,
@@ -21,8 +21,11 @@ export function addSwitches(
     release: (agentId: string) => Promise<void>;
   },
 ) {
-  /** Open agents: with the browser's tools (or told why not), without them, or due to get them when their work is done. */
-  const open = new Map<string, "with" | "without" | "due">();
+  /**
+   * Open agents: with the browser's tools, without them, or due to get them when their work is done. Those that are
+   * switched on while Paseo gives them no tools are `refused`.
+   */
+  const open = new Map<string, "with" | "without" | "due" | "refused">();
 
   server.addHook("agent.create.before", async ({ request }, { paseo }) => {
     if (request.metadata?.[AGENT_KEY] !== undefined) return;
@@ -41,10 +44,10 @@ export function addSwitches(
     if (request.purpose === "history") return;
     open.delete(request.agentId);
     const { tools: takesTools, appendSystemPrompt: takesPrompt } = request.capabilities;
-    if (request.background || (!takesTools && !takesPrompt)) return;
+    if (request.background) return;
     const on = request.metadata[AGENT_KEY] === true;
-    open.set(request.agentId, on ? "with" : "without");
-    if (!on) return;
+    open.set(request.agentId, !on ? "without" : takesTools ? "with" : "refused");
+    if (!on || (!takesTools && !takesPrompt)) return;
     return {
       ...request,
       ...(takesTools && { tools: [...request.tools, ...tools.list(await readSettings())] }),
@@ -65,6 +68,8 @@ export function addSwitches(
       if (!on) await release(agentId);
       return false;
     }
+    // Off and on again reopens it: Paseo may give it tools by then.
+    if (state === "refused" && on) return false;
     if (!state || !on || agent.archivedAt) {
       if (state) open.set(agentId, "without");
       return false;

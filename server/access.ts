@@ -4,7 +4,7 @@ import type { AgentToolContext, PluginHookAgent } from "@getpaseo/plugin/server"
 import type { SiteRequest } from "../shared/contracts.ts";
 import type { Settings } from "../shared/settings.ts";
 import { notify } from "./notify.ts";
-import { covers, isLocal, siteOf } from "./sites.ts";
+import { covers, isLocal, isWeb, siteOf } from "./sites.ts";
 import { Waiting } from "./waiting.ts";
 
 interface Request extends SiteRequest {
@@ -42,7 +42,7 @@ export function createAccess(readSettings: () => Promise<Settings>) {
   async function allows(agentId: string, address: string): Promise<boolean> {
     const sites = await sitesFor(agentId);
     if (sites) return sites.some((site) => covers(site, address));
-    if (!/^https?:/.test(address)) return false;
+    if (!isWeb(address)) return false;
     // "Any site" means the web. A page could send the agent to the person's router or to a program on this computer.
     if (!isLocal(address)) return true;
     const { allowed } = await readSettings();
@@ -73,6 +73,12 @@ export function createAccess(readSettings: () => Promise<Settings>) {
     return request;
   }
 
+  /** Takes back an agent's requests. */
+  function cancel(agentId: string) {
+    for (const [id, { agent }] of requests) if (agent.id === agentId) requests.delete(id);
+    changed();
+  }
+
   return {
     sitesFor,
     allows,
@@ -91,7 +97,9 @@ export function createAccess(readSettings: () => Promise<Settings>) {
       const allow = await request.waiting.wait(time, signal);
       if (allow === undefined) return "unanswered";
       requests.delete(request.id);
-      return allow ? "allowed" : "refused";
+      if (!allow) return "refused";
+      // The settings may have changed since the question.
+      return (await allows(agent.id, address)) ? "allowed" : "unlisted";
     },
 
     /** The person's answer to a request. */
@@ -118,11 +126,7 @@ export function createAccess(readSettings: () => Promise<Settings>) {
       return () => void listeners.delete(send);
     },
 
-    /** Takes back an agent's requests. */
-    cancel(agentId: string) {
-      for (const [id, { agent }] of requests) if (agent.id === agentId) requests.delete(id);
-      changed();
-    },
+    cancel,
 
     /** Lets an agent ask again about what the person refused: their next message may be a change of mind. */
     endTurn(agentId: string) {
@@ -130,8 +134,11 @@ export function createAccess(readSettings: () => Promise<Settings>) {
       for (const [site, allow] of given ?? []) if (!allow) given?.delete(site);
     },
 
-    /** Drops what the person answered for an agent that is gone for good. */
-    forget: (agentId: string) => void answers.delete(agentId),
+    /** Drops the questions and answers of an agent that is gone for good. */
+    forget(agentId: string) {
+      cancel(agentId);
+      answers.delete(agentId);
+    },
 
     /** Whether an agent waits for an answer or has yet to hear of it. */
     asks: (agentId: string) => [...requests.values()].some(({ agent }) => agent.id === agentId),

@@ -14,6 +14,12 @@ export interface FakePage {
   status?: number;
   challenge?: unknown;
   redirect?: string;
+  /** Where the page goes by itself while somebody waits for a text on it. */
+  next?: string;
+  /** Its site has not answered when browse stops waiting, or browse waits for good. */
+  slow?: boolean | "never";
+  /** It does not load. */
+  broken?: boolean;
   links?: Record<string, string>;
 }
 
@@ -22,11 +28,25 @@ export interface FakeState {
   running?: boolean;
   agents?: { name: string }[];
   next: number;
-  tabs: { tab: number; url: string; title: string; group?: string; allowedOrigins?: string[]; readOnly?: boolean }[];
+  tabs: {
+    tab: number;
+    url: string;
+    title: string;
+    group?: string;
+    allowedOrigins?: string[];
+    readOnly?: boolean;
+    warnings?: string[];
+  }[];
   pages: Record<string, FakePage>;
   calls: [tool: string, args: Record<string, unknown>][];
   warning?: string;
   handoff?: string;
+  /** A tab that does not close. */
+  stuck?: number;
+  /** The address of the proxy that Chrome gets every page from. */
+  proxy?: string;
+  /** The address that every site's name leads to. */
+  names?: string;
 }
 
 /** OpenCode Browse's folder with a command in it, which is Node under another name. */

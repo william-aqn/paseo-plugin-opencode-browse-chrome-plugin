@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { BrowseError, findBrowse, parseOutput } from "../server/browse.ts";
+import { chrome, inChrome } from "./chrome.ts";
 import { fakeBrowse } from "./fake-browse.ts";
 
 let fake: ReturnType<typeof fakeBrowse> | undefined;
@@ -120,6 +121,35 @@ test("reads a page's main text and closes its tab", async () => {
   assert.equal(page.status, 200);
   assert.equal(page.notes, "Warning: went elsewhere");
   assert.deepEqual(fake.state().tabs, []);
+});
+
+test("reads the main part of a real page", { skip: !chrome && "Chrome is not installed here" }, async () => {
+  fake = fakeBrowse();
+  await fake.browse.readPage("https://example.com/");
+  const scripts = fake.calls("eval").map(({ expression }) => String(expression));
+
+  const first = "First. ".repeat(40);
+  const second = "Second. ".repeat(40);
+  const answers = await inChrome({
+    main: { html: `Menu<main>${first}</main>`, scripts },
+    "main with little text": { html: "Menu<main>First.</main>", scripts },
+    "main that shows": { html: `Menu<main hidden>${first}</main><main>${second}</main>`, scripts },
+    article: { html: `Menu<article>${first}</article>`, scripts },
+    articles: { html: `Menu<article>${first}</article><article>${second}</article>`, scripts },
+    empty: { html: "", scripts },
+  });
+  const words = Object.entries(answers).map(([page, [answer]]) => {
+    const { text } = answer as { text: string };
+    return [page, ["Menu", "First", "Second"].filter((word) => text.includes(word)).join()];
+  });
+  assert.deepEqual(Object.fromEntries(words), {
+    main: "First",
+    "main with little text": "Menu,First",
+    "main that shows": "Second",
+    article: "First",
+    articles: "Menu,First,Second",
+    empty: "",
+  });
 });
 
 test("waits for a read-only tab to load", async () => {

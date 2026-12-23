@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
 import contribute from "../index.server.ts";
-import type { Connection } from "../shared/contracts.ts";
+import type { Connection, SiteRequest } from "../shared/contracts.ts";
 import { AGENT_KEY, type Settings, settings } from "../shared/settings.ts";
 import { type FakeState, fakeBrowse } from "./fake-browse.ts";
 
@@ -58,17 +58,21 @@ function start(values: Partial<Settings> | "damaged" = {}, state: Partial<FakeSt
       archivedAt: null,
       work: [] as string[],
       tools: [] as AgentToolDefinition[],
+      /** What Paseo and the agent's provider make of a plugin's offers. */
+      capabilities: { tools: true, appendSystemPrompt: true },
       reloads: 0,
+      messages: [] as string[],
       refresh: async () => {},
       waitForFinish: async () => {},
-      send: async () => {},
+      send: async (text: string) => void agent.messages.push(text),
       backgroundWork: { list: async () => agent.work },
       async reload() {
         agent.reloads++;
         await agent.open();
       },
       async open() {
-        agent.tools = (await open({ agentId: id, metadata: agent.metadata }))?.tools ?? [];
+        const { capabilities } = agent;
+        agent.tools = (await open({ agentId: id, metadata: agent.metadata, capabilities }))?.tools ?? [];
       },
       async use(name: string, input: object) {
         const tool = agent.tools.find((item) => item.name === `user_chrome_${name}`);
@@ -104,6 +108,14 @@ function start(values: Partial<Settings> | "damaged" = {}, state: Partial<FakeSt
     create: (request: object) => run("agent.create.before", { request: { workspaceId: "home", metadata: {}, ...request } }),
     endTurn: (agent: { id: string; metadata: Metadata }) => run("agent.turn.after", { agent }),
     close: (agent: { id: string }) => run("agent.close.after", { agent }),
+    archive: (agent: { id: string }) => run("agent.archive.after", { agent }),
+    /** Follows the questions in an agent's chat. */
+    questions(agentId: string) {
+      let now: SiteRequest[] = [];
+      handlers.get("site.requests")?.({ agentId }, { push: (requests: SiteRequest[]) => (now = requests) });
+      return () => now;
+    },
+    answer: (id: string, allow: boolean) => handlers.get("site.answer")?.({ id, allow }, {}),
     apply: () => handlers.get("agents.apply")?.({}, { paseo }) as Promise<{ later: boolean }>,
     check: () => handlers.get("connection.check")?.({}, {}) as Promise<Connection>,
     async agent(id: string, on: boolean) {
@@ -170,6 +182,42 @@ test("gives a running agent the tools when it is switched on", async () => {
   await endTurn(idle);
   await settle();
   assert.deepEqual([idle.reloads, other.reloads], [1, 0]);
+});
+
+test("gives an agent that got no tools another chance when it is switched off and on", async () => {
+  const { agent, apply } = start();
+  const reader = await agent("reader", false);
+  reader.metadata[AGENT_KEY] = true;
+  reader.capabilities.tools = false;
+  await apply();
+  await apply();
+  assert.deepEqual([reader.reloads, reader.tools], [1, []], "reopening it every time would not help");
+  reader.capabilities.tools = true;
+  reader.metadata[AGENT_KEY] = false;
+  await apply();
+  reader.metadata[AGENT_KEY] = true;
+  await apply();
+  assert.deepEqual([reader.reloads, reader.tools.length > 0], [2, true]);
+});
+
+test("keeps the question of an agent that Paseo has closed for a while", async () => {
+  const { agent, answer, archive, close, questions } = start();
+  const reader = await agent("reader", true);
+  const now = questions("reader");
+  const opening = reader.use("open", { url: "https://example.com/" });
+  while (!now().length) await settle();
+  await close(reader);
+  assert.equal((await opening).isError, true);
+  answer(now()[0]!.id, true);
+  while (!reader.messages.length) await settle();
+  assert.match(reader.messages[0]!, /allowed example\.com/);
+
+  const again = reader.use("open", { url: "https://example.org/" });
+  while (!now().length) await settle();
+  await close(reader);
+  await archive(reader);
+  assert.deepEqual(now(), []);
+  await again;
 });
 
 test("closes an agent's tabs when it is switched off or closed, and when the plugin stops", async () => {
