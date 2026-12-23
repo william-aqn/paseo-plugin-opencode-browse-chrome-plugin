@@ -1,0 +1,1 @@
+# paseo-plugin-opencode-browse-chrome-plugin
