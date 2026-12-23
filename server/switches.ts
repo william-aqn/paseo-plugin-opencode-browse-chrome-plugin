@@ -1,0 +1,94 @@
+/** Which agents have the browser. An agent's own switch, kept in its metadata, decides; the settings only preset it. */
+import type { PluginHookContext, PluginServerContext } from "@getpaseo/plugin/server";
+import { AGENT_KEY, type Settings } from "../shared/settings.ts";
+import { INSTRUCTIONS, type createTools } from "./tools.ts";
+
+type Paseo = PluginHookContext["paseo"];
+
+export function addSwitches(
+  server: PluginServerContext,
+  {
+    readSettings,
+    tools,
+    release,
+  }: {
+    readSettings: () => Promise<Settings>;
+    tools: Pick<ReturnType<typeof createTools>, "list">;
+    /** Ends what an agent is doing in the browser. */
+    release: (agentId: string) => Promise<void>;
+  },
+) {
+  /** Open agents that can take tools: with the browser's, without them, or due to get them when their work is done. */
+  const open = new Map<string, "with" | "without" | "due">();
+
+  server.addHook("agent.create.before", async ({ request }, { paseo }) => {
+    if (request.metadata?.[AGENT_KEY] !== undefined) return;
+    const { agents, projects } = await readSettings();
+    if (agents === "chosen") return;
+    if (agents === "projects") {
+      if (!request.workspaceId) return;
+      // An error here would keep the agent from being created.
+      const workspace = await paseo.workspaces.ref(request.workspaceId).refresh().catch(() => null);
+      if (!projects.some((id) => id === workspace?.projectId)) return;
+    }
+    return { ...request, metadata: { ...request.metadata, [AGENT_KEY]: true } };
+  });
+
+  server.addHook("agent.open.before", async ({ request }) => {
+    if (request.purpose === "history") return;
+    open.delete(request.agentId);
+    if (request.background || !request.capabilities.tools) return;
+    const on = request.metadata[AGENT_KEY] === true;
+    open.set(request.agentId, on ? "with" : "without");
+    if (!on) return;
+    return {
+      ...request,
+      tools: [...request.tools, ...tools.list(await readSettings())],
+      ...(request.capabilities.appendSystemPrompt && {
+        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), INSTRUCTIONS],
+      }),
+    };
+  });
+
+  /** Brings an open agent in line with its switch. Returns true when it was busy and will change later. */
+  async function update(agentId: string, paseo: Paseo): Promise<boolean> {
+    const agent = paseo.agents.ref(agentId);
+    await agent.refresh();
+    const on = agent.metadata?.[AGENT_KEY] === true;
+    const state = open.get(agentId);
+    if (state === "with") {
+      // Its tools check the switch themselves, so it need not reopen.
+      if (!on) await release(agentId);
+      return false;
+    }
+    if (!state || !on || agent.archivedAt) {
+      if (state) open.set(agentId, "without");
+      return false;
+    }
+    // Only reopening gives an agent new tools, and that ends whatever it is doing.
+    if (agent.status !== "running" && agent.status !== "initializing" && !(await agent.backgroundWork.list()).length) {
+      await agent.reload();
+      return false;
+    }
+    open.set(agentId, "due");
+    return state === "without";
+  }
+
+  server.addHook("agent.turn.after", async ({ agent }, { paseo }) => {
+    if (open.get(agent.id) !== "due") return;
+    // Not awaited: the agent may already be on its next turn, and a hook has 30 seconds.
+    paseo.agents
+      .ref(agent.id)
+      .waitForFinish()
+      .then(() => update(agent.id, paseo))
+      .catch((error: unknown) => console.error("Could not give an agent the browser:", error));
+  });
+
+  server.addHook("agent.close.after", async ({ agent }) => void open.delete(agent.id));
+
+  /** Call this after a switch has changed. */
+  return async (paseo: Paseo) => {
+    const later = await Promise.all([...open.keys()].map((agentId) => update(agentId, paseo)));
+    return { later: later.includes(true) };
+  };
+}

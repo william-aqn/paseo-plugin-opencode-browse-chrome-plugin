@@ -1,0 +1,89 @@
+{
+  "title": "Chrome",
+  "switch": {
+    "title": "Use my Chrome",
+    "byProject": "Use my Chrome: decided by the project",
+    "later": "The agent gets Chrome when it finishes what it is doing",
+    "failed": "Could not switch Chrome: {{error}}"
+  },
+  "request": {
+    "question": "Open {{site}} in your Chrome?",
+    "local": "This address is on your own computer or network.",
+    "explanation": "The agent will see this site as you do, signed in to your account.",
+    "once": "Allow for this agent",
+    "always": "Always allow",
+    "no": "Do not allow",
+    "failed": "Could not save the answer: {{error}}"
+  },
+  "settings": {
+    "loading": "Loading…",
+    "damaged": "The saved settings cannot be read, so agents cannot open any site: {{error}}",
+    "reload": "Try again",
+    "reset": "Reset settings"
+  },
+  "connection": {
+    "title": "Connection",
+    "checking": "Checking…",
+    "connected": "Connected: {{browsers}}",
+    "disconnected": "OpenCode Browse is installed, but no browser is connected",
+    "missing": "OpenCode Browse is not installed",
+    "failed": "OpenCode Browse did not answer",
+    "version": "OpenCode Browse {{version}} on {{host}}",
+    "detail": "OpenCode Browse says",
+    "otherAgents": "Browser access without this plugin: {{agents}}",
+    "otherAgentsHint": "OpenCode Browse has added its own tools to these agents, and the limits below do not apply to those. To remove them, delete the MCP server “browse” from each agent's settings."
+  },
+  "setup": {
+    "title": "Set up on {{host}}",
+    "installInPowerShell": "Run this command in PowerShell on that computer",
+    "installInTerminal": "Run this command in a terminal on that computer",
+    "installHint": "It installs OpenCode Browse, a separate free program, and connects it to your browser. You can run it again. “--agent none” keeps it from giving your agents its own tools, which have no limits.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "extension": "Add the extension to Chrome",
+    "extensionHint": "The command above opens this page itself. The extension also works in Edge, Brave, Arc, Vivaldi, Opera and Chromium.",
+    "store": "Open the store page",
+    "done": "Come back here",
+    "doneHint": "The connection shows up by itself within half a minute. If it does not, run “browse status” in a terminal."
+  },
+  "agents": {
+    "title": "Agents",
+    "who": "Who gets Chrome",
+    "whoHint": "A new agent starts with Chrome on or off as set here. The Chrome switch next to the message box changes it for one agent at any time.",
+    "chosen": "Agents I choose",
+    "projects": "Chosen projects",
+    "all": "All new agents",
+    "noProjects": "There are no projects yet."
+  },
+  "sites": {
+    "title": "Sites",
+    "which": "Sites agents can open",
+    "ask": "Ask about new sites",
+    "askHint": "The question appears in the agent's chat. The sites below are always allowed.",
+    "listed": "Only listed sites",
+    "listedHint": "Agents cannot open anything else and do not ask.",
+    "any": "Any site",
+    "anyHint": "Agents open any website with your accounts and do not ask. Only addresses on your own computer and network still need your permission.",
+    "add": "Allow a site",
+    "addHint": "Subdomains are included. For an address on your own network, add the port: localhost:3000",
+    "addButton": "Add",
+    "invalid": "This does not look like a site. Example: example.com",
+    "full": "The list is full: {{count}} sites at most.",
+    "remove": "Remove"
+  },
+  "limits": {
+    "title": "Limits",
+    "actions": "Click and type",
+    "actionsHint": "When this is off, agents can only read pages, scroll and take screenshots.",
+    "closeTabs": "Close the agent's tabs",
+    "closeWithAgent": "When the agent closes",
+    "closeAfterAnswer": "After each answer",
+    "closeHint": "Tabs that nobody uses for about 10 minutes also close by themselves."
+  },
+  "risks": {
+    "title": "What to keep in mind",
+    "accounts": "On an allowed site the agent sees and can do what you can: it uses your account. What it reads goes to the model provider of that agent.",
+    "pages": "A page can contain text that tries to talk the agent into something. The agent is told to ignore it, but no model does so every time.",
+    "bypass": "These limits are a guardrail, not a wall. An agent that runs commands on this computer or has other tools for browsers can get around them."
+  }
+}

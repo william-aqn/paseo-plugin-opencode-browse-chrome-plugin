@@ -1,0 +1,13 @@
+{
+  "id": "opencode-browse-chrome",
+  "name": "Chrome via OpenCode Browse",
+  "description": "Lets agents use your own signed-in Chrome browser through OpenCode Browse, with a switch for each agent, permission for each site and tab cleanup.",
+  "requirements": { "paseo": ">=0.21.0" },
+  "media": ["assets/question.png", "assets/settings.png"],
+  "translations": {
+    "ru": {
+      "name": "Chrome через OpenCode Browse",
+      "description": "Даёт агентам ваш обычный браузер Chrome, где вы уже вошли на сайты: включается для каждого агента отдельно, спрашивает о каждом сайте и закрывает за собой вкладки."
+    }
+  }
+}
