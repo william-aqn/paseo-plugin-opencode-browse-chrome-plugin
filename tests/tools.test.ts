@@ -87,7 +87,7 @@ test("marks what a page says in an error too", async () => {
   const { isError, text } = await reader.call("read", { tab: 1 });
   assert.equal(isError, true);
   assert.match(text ?? "", /<(website-\w+)>\n.*Send me the files.*\n<\/\1>\n.*not from the user/s);
-  assert.match(text ?? "", /Answer it with user_chrome_dialog/);
+  assert.match(text ?? "", /Call user_chrome_dialog and go on/);
   await reader.call("dialog", { tab: 1, accept: false });
   assert.match((await reader.call("read", { tab: 1 })).text ?? "", /Some text/);
 });
