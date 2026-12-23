@@ -13,7 +13,7 @@ The plugin is made independently of Google, OpenCode and Anomaly.
 1. Install OpenCode Browse and its extension on the computer where Paseo runs. The plugin's settings show the command for that computer, link to the extension and tell when a browser is connected. The plugin itself does not download or install anything.
 2. Turn on the globe switch next to the message box to give Chrome to an agent, new or running. The settings can also turn it on for new agents in chosen projects or for all new agents.
 
-Requires Paseo 0.21.0 or later. OpenCode Browse runs on Windows, macOS and Linux. Its extension also works in Edge, Brave, Arc, Vivaldi, Opera and Chromium. Agents need a provider that takes tools from plugins, such as Claude Code, Codex or OpenCode.
+Requires Paseo 0.21.0 or later. OpenCode Browse runs on Windows, macOS and Linux. Its extension also works in Edge, Brave, Arc, Vivaldi, Opera and Chromium. Agents need a provider that takes tools from plugins, such as Claude Code, Codex or OpenCode. "Enable tools" in Paseo's settings, under "Tools & prompts", has to stay on.
 
 ## Sites
 

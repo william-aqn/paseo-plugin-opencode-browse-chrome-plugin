@@ -141,6 +141,9 @@ test("gives the tools to agents that have the switch on", async () => {
   assert.equal((await open({ ...on, capabilities: { tools: true } }))?.appendSystemPrompt, undefined);
   for (const change of [{ metadata: {} }, { purpose: "history" }, { background: true }, { capabilities: { tools: false } }])
     assert.equal(await open({ ...on, ...change }), undefined);
+  const without = await open({ ...on, capabilities: { tools: false, appendSystemPrompt: true } });
+  assert.deepEqual(without?.tools, []);
+  assert.match(without?.appendSystemPrompt?.join() ?? "", /"Enable tools" is off/);
 });
 
 test("gives a running agent the tools when it is switched on", async () => {

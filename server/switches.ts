@@ -5,6 +5,9 @@ import { INSTRUCTIONS, type createTools } from "./tools.ts";
 
 type Paseo = PluginHookContext["paseo"];
 
+/** For an agent that has its switch on but gets no tools: otherwise nobody would tell the person why. */
+const NO_TOOLS = `The user has turned on their own Chrome for you, but Paseo gives you no tools from plugins, so you cannot use it. When they ask for Chrome or their browser, tell them why: either "Enable tools" is off in Paseo's settings for this host, under "Tools & prompts", or this kind of agent cannot take such tools. Do not look for another way into their browser.`;
+
 export function addSwitches(
   server: PluginServerContext,
   {
@@ -18,7 +21,7 @@ export function addSwitches(
     release: (agentId: string) => Promise<void>;
   },
 ) {
-  /** Open agents that can take tools: with the browser's, without them, or due to get them when their work is done. */
+  /** Open agents: with the browser's tools (or told why not), without them, or due to get them when their work is done. */
   const open = new Map<string, "with" | "without" | "due">();
 
   server.addHook("agent.create.before", async ({ request }, { paseo }) => {
@@ -37,15 +40,16 @@ export function addSwitches(
   server.addHook("agent.open.before", async ({ request }) => {
     if (request.purpose === "history") return;
     open.delete(request.agentId);
-    if (request.background || !request.capabilities.tools) return;
+    const { tools: takesTools, appendSystemPrompt: takesPrompt } = request.capabilities;
+    if (request.background || (!takesTools && !takesPrompt)) return;
     const on = request.metadata[AGENT_KEY] === true;
     open.set(request.agentId, on ? "with" : "without");
     if (!on) return;
     return {
       ...request,
-      tools: [...request.tools, ...tools.list(await readSettings())],
-      ...(request.capabilities.appendSystemPrompt && {
-        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), INSTRUCTIONS],
+      ...(takesTools && { tools: [...request.tools, ...tools.list(await readSettings())] }),
+      ...(takesPrompt && {
+        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), takesTools ? INSTRUCTIONS : NO_TOOLS],
       }),
     };
   });
