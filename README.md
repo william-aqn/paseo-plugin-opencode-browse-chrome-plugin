@@ -13,7 +13,7 @@ OpenCode Browse can add its tools to your agents by itself. The plugin adds what
 
 [OVERVIEW.md](OVERVIEW.md) says what agents can do, where data goes and which risks remain. По-русски: [OVERVIEW.ru.md](OVERVIEW.ru.md).
 
-Version 0.1.0 has been tried in Paseo 0.22.4 on Windows with a stand-in for OpenCode Browse 0.5.2. It has not been tried with a real browser yet.
+Version 0.1.0 has been tried in Paseo 0.22.4 on Windows with Codex agents and a stand-in for OpenCode Browse 0.5.2. It has not been tried with a real browser or with other agents yet.
 
 ## Install
 
@@ -105,4 +105,4 @@ npm test
 paseo plugin install /absolute/path/to/this/folder
 ```
 
-The tests need neither OpenCode Browse nor a browser: [tests/fake-browse.cjs](tests/fake-browse.cjs) stands in for the command.
+The tests need neither OpenCode Browse nor a browser: [tests/fake-browse.cjs](tests/fake-browse.cjs) stands in for the command. GitHub runs them on Linux, macOS and Windows.

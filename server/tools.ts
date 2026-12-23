@@ -181,7 +181,7 @@ export function createTools({
       )
       .then(({ value }) => value.outcome)
       // Every other end is an error to browse, with the same JSON as its text.
-      .catch((error: unknown) => /"outcome": "(\w+)"/.exec(String(error))?.[1] ?? "failed");
+      .catch((error: unknown) => /"outcome":\s*"(\w+)"/.exec(String(error))?.[1] ?? "failed");
     const waiting = new Waiting(outcome, call, (value) => {
       handoffs.delete(tab);
       return value === "continued" ? `The user finished in Chrome, in tab ${tab}. Read the page again and go on.` : undefined;
