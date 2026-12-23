@@ -50,6 +50,8 @@ function webAddress(text: string): string {
 function advice(said: string): string {
   if (said.includes("is not in the allowed origins"))
     return "\nThe user has not allowed that site. To go there, call user_chrome_open with its address.";
+  if (said.includes("call dialog with action"))
+    return "\nA message box is open in this tab, and the page stands still until it is answered. Answer it with user_chrome_dialog, or ask the user to do it in Chrome when that is for them to decide.";
   if (said.includes("resolves to the private address"))
     return "\nThis name leads to the user's own network. Only the user can allow it: in this plugin's settings, by adding the site with its port, such as nas.example.com:443.";
   return "";

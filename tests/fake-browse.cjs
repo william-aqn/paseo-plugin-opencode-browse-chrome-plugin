@@ -113,7 +113,15 @@ const tools = {
   fill: ({ ref, value }) => print({ filled: [{ target: ref, value }] }),
   press: ({ key }) => print({ pressed: key }),
   scroll: ({ to, deltaY }) => print({ scrollY: deltaY ?? 0, atBottom: to === "bottom" }),
-  dialog: ({ action }) => print({ handled: { type: "confirm", message: "Sure?", action } }),
+
+  dialog: ({ tab: id, action }) =>
+    update((state) => {
+      const page = state.pages[state.tabs.find((item) => item.tab === id)?.url];
+      if (!page?.alert) return fail("No dialog is open on this tab.");
+      print({ handled: { type: "alert", message: page.alert, action } });
+      delete page.alert;
+    }),
+
 
   async screenshot() {
     const path = process.argv[process.argv.indexOf("--output") + 1];
