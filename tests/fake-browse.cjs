@@ -20,7 +20,8 @@ async function update(change) {
       mkdirSync(`${file}.lock`);
       break;
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      // Windows says EPERM while another command gives the lock back.
+      if (!["EEXIST", "EPERM"].includes(error.code)) throw error;
       await sleep(5);
     }
   }

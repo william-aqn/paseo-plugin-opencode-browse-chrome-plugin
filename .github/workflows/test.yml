@@ -24,4 +24,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      - name: npm test
+        # Names the failed tests on the run's page, where a visitor cannot open the log.
+        run: npm test | tee test.log || { echo "::error::$(grep '^✖ .*ms)' test.log | sort -u | tr '\n' ';')"; exit 1; }
+        shell: bash

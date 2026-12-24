@@ -69,7 +69,8 @@ export function fakeBrowse(initial: Partial<FakeState> = {}) {
         mkdirSync(`${file}.lock`);
         break;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || Date.now() > end) throw error;
+        // Windows says EPERM while a command gives the lock back.
+        if (!["EEXIST", "EPERM"].includes((error as NodeJS.ErrnoException).code!) || Date.now() > end) throw error;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
       }
     }
