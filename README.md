@@ -17,13 +17,13 @@ Version 0.1.0 has been tried in Paseo 0.22.4 on Windows with Codex agents and a 
 
 ## Install
 
-1. In Paseo open **Settings → Plugins** and turn on **Enable plugins** if it is off. In the **⋯** menu choose **Install from source** and paste this:
+1. In Paseo open **Settings → Plugins** and turn on **Enable plugins** if it is off. On the **Browse** tab search for `opencode browse`, select **Install** and confirm. Paseo asks whether to allow the plugin in this app. Select **Allow**.
+
+   This installs the version approved for the [Paseo catalog](https://paseo.sh/plugins/william-aqn/opencode-browse-chrome). For the latest one choose **Install from source** in the **⋯** menu instead and paste this:
 
    ```text
    git:william-aqn/paseo-plugin-opencode-browse-chrome-plugin
    ```
-
-   Paseo asks whether to allow the plugin in this app. Select **Allow**.
 
 2. Install OpenCode Browse on the computer where Paseo runs. The plugin's settings show the same command.
 
