@@ -1,11 +1,11 @@
 /** Decides which sites an agent may open, and asks the person when the settings leave it to them. */
 import { randomUUID } from "node:crypto";
-import type { AgentToolContext, PluginHookAgent } from "@getpaseo/plugin/server";
+import type { PluginHookAgent } from "@getpaseo/plugin/server";
 import type { SiteRequest } from "../shared/contracts.ts";
 import type { Settings } from "../shared/settings.ts";
 import { notify } from "./notify.ts";
 import { covers, isLocal, isWeb, siteOf } from "./sites.ts";
-import { Waiting } from "./waiting.ts";
+import { type TurnCall, Waiting } from "./waiting.ts";
 
 interface Request extends SiteRequest {
   agent: PluginHookAgent;
@@ -49,24 +49,25 @@ export function createAccess(readSettings: () => Promise<Settings>) {
     return answers.get(agentId)?.get(siteOf(address)) === true || allowed.some((site) => covers(site, address));
   }
 
-  function ask(address: string, site: string, context: AgentToolContext): Request {
+  function ask(address: string, site: string, call: TurnCall): Request {
     let answer!: (allow: boolean) => void;
     const answered = new Promise<boolean>((resolve) => (answer = resolve));
     const request: Request = {
       id: randomUUID(),
       site,
       url: address,
-      agent: context.agent,
+      agent: call.agent,
       answered: false,
       answer,
-      waiting: new Waiting(answered, context, (allow) => {
-        requests.delete(request.id);
+      waiting: new Waiting(answered, call, (allow) => {
+        // The question can have been taken back after the answer.
+        if (!requests.delete(request.id)) return undefined;
         return allow ? `The user allowed ${site} in Chrome. Go on with it.` : `The user did not allow ${site} in Chrome.`;
       }),
     };
     requests.set(request.id, request);
     changed();
-    notify(context, `site:${site}`, {
+    notify(call, `site:${site}`, {
       en: `Wants to open ${site} in your Chrome`,
       ru: `Просит открыть ${site} в вашем Chrome`,
     });
@@ -84,17 +85,17 @@ export function createAccess(readSettings: () => Promise<Settings>) {
     allows,
 
     /** Gets permission to open an address, waiting up to `time` milliseconds for the person's answer. */
-    async request(address: string, context: AgentToolContext, time: number): Promise<Permission> {
-      const { agent, signal } = context;
+    async request(address: string, call: TurnCall, time: number): Promise<Permission> {
+      const { agent } = call;
       const site = siteOf(address);
       let request = [...requests.values()].find((item) => item.agent.id === agent.id && item.site === site);
       if (!request) {
         if (await allows(agent.id, address)) return "allowed";
         if ((await readSettings()).sites === "listed") return "unlisted";
         if (answers.get(agent.id)?.get(site) === false) return "refused";
-        request = ask(address, site, context);
+        request = ask(address, site, call);
       }
-      const allow = await request.waiting.wait(time, signal);
+      const allow = await request.waiting.wait(time, call);
       if (allow === undefined) return "unanswered";
       requests.delete(request.id);
       if (!allow) return "refused";

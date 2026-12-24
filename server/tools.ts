@@ -5,18 +5,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { type AgentToolContext, type AgentToolDefinition, defineAgentTool } from "@getpaseo/plugin/server";
+import { type AgentToolDefinition, defineAgentTool } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { AGENT_KEY, type Settings } from "../shared/settings.ts";
 import type { Access } from "./access.ts";
 import { type Browse, BrowseError, type BrowseTab, type OpenedPage } from "./browse.ts";
 import { notify } from "./notify.ts";
 import { isLocal, isWeb, origins, siteOf } from "./sites.ts";
-import { Waiting } from "./waiting.ts";
+import { type TurnCall, turnOf, Waiting } from "./waiting.ts";
 
 /** Codex and OpenCode give up on a tool call after about a minute. */
 const CALL_TIME = 50_000;
-const ANSWER_TIME = 40_000;
+/** How long one call waits for the person. Codex goes on without the answer after 30 seconds, and may miss it then. */
+const ANSWER_TIME = 25_000;
 const HANDOFF_SECONDS = 15 * 60;
 
 export const INSTRUCTIONS = `The user has given you their own Chrome, where they are signed in to their accounts. The user_chrome_* tools open and read pages in it. When the user asks for Chrome or their browser, use these tools, not another browser, computer control or the \`browse\` command: only these tools keep to the limits the user has set.
@@ -27,7 +28,7 @@ export const INSTRUCTIONS = `The user has given you their own Chrome, where they
 
 const TURNED_OFF = "The user turned Chrome off for this agent.";
 
-interface Call extends AgentToolContext {
+interface Call extends TurnCall {
   /** Milliseconds left for this call. */
   left(): number;
 }
@@ -197,7 +198,8 @@ export function createTools({
         const end = ends.get(agent.id) ?? new AbortController();
         ends.set(agent.id, end);
         const signal = AbortSignal.any([context.signal, time, end.signal]);
-        const result = await run(values, { ...context, signal, left: () => deadline - Date.now() }).then(
+        const turn = await turnOf(context);
+        const result = await run(values, { ...context, signal, turn, left: () => deadline - Date.now() }).then(
           (text) => ({ text }),
           async (error: unknown) => ({
             isError: true,
@@ -523,7 +525,7 @@ export function createTools({
       async ({ tab, message }, call) => {
         await ownTab(tab, call);
         const { waiting } = handoffs.get(tab) ?? handOff(tab, message, call);
-        const end = await waiting.wait(ANSWER_TIME, call.signal);
+        const end = await waiting.wait(ANSWER_TIME, call);
         if (!end)
           return "The user has not finished yet. Call this tool again with the same tab to go on waiting, or tell the user what you need and stop: you will get a message.";
         handoffs.delete(tab);

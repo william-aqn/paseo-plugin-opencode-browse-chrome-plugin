@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { afterEach, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
 import contribute from "../index.server.ts";
 import type { Connection, SiteRequest } from "../shared/contracts.ts";
@@ -64,8 +65,14 @@ function start(values: Partial<Settings> | "damaged" = {}, state: Partial<FakeSt
       capabilities: { tools: true, appendSystemPrompt: true },
       reloads: 0,
       messages: [] as string[],
+      get activeTurn() {
+        return agent.status === "running" ? { turnId: "1" } : null;
+      },
       refresh: async () => {},
-      waitForFinish: async () => {},
+      async waitForFinish() {
+        while (agent.status === "running") await sleep(5, undefined, { ref: false });
+        return { status: "idle" };
+      },
       send: async (text: string) => void agent.messages.push(text),
       backgroundWork: { list: async () => agent.work },
       async reload() {
@@ -79,6 +86,7 @@ function start(values: Partial<Settings> | "damaged" = {}, state: Partial<FakeSt
       async use(name: string, input: object) {
         const tool = agent.tools.find((item) => item.name === `user_chrome_${name}`);
         assert.ok(tool, name);
+        agent.status = "running";
         const signal = new AbortController().signal;
         const notifications = { send: async () => {} };
         return tool.execute(tool.input.parse(input), { agent, paseo, notifications, signal } as never);
@@ -108,8 +116,14 @@ function start(values: Partial<Settings> | "damaged" = {}, state: Partial<FakeSt
     ...fake,
     open,
     create: (request: object) => run("agent.create.before", { request: { workspaceId: "home", metadata: {}, ...request } }),
-    endTurn: (agent: { id: string; metadata: Metadata }) => run("agent.turn.after", { agent }),
-    close: (agent: { id: string }) => run("agent.close.after", { agent }),
+    endTurn(agent: { id: string; metadata: Metadata; status: string }) {
+      agent.status = "idle";
+      return run("agent.turn.after", { agent });
+    },
+    close(agent: { id: string; status: string }) {
+      agent.status = "closed";
+      return run("agent.close.after", { agent });
+    },
     archive: (agent: { id: string }) => run("agent.archive.after", { agent }),
     /** Follows the questions in an agent's chat. */
     questions(agentId: string) {
@@ -171,7 +185,6 @@ test("gives a running agent the tools when it is switched on", async () => {
   busy.status = "running";
   assert.deepEqual(await apply(), { later: true });
   assert.deepEqual(await apply(), { later: false }, "says it once");
-  busy.status = "idle";
   busy.work = ["a build"];
   await endTurn(busy);
   await settle();
@@ -272,6 +285,7 @@ test("closes tabs after each answer when the settings say so, but not while the 
   assert.equal(state().tabs.length, 1);
   change({ handoff: "continued" });
   await asking;
+  while (!reader.messages.length) await settle();
   await endTurn(reader);
   assert.deepEqual(state().tabs, []);
 });

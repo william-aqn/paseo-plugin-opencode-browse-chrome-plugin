@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentToolContext } from "@getpaseo/plugin/server";
 import { createAccess } from "../server/access.ts";
 import { BrowseError } from "../server/browse.ts";
@@ -36,16 +37,25 @@ function start(values: Partial<Settings> = {}, pages: Record<string, FakePage> =
     const metadata: Record<string, boolean> = { [AGENT_KEY]: on };
     let requests: SiteRequest[] = [];
     access.watch(id, (list) => (requests = list));
+    const handle = {
+      activeTurn: { turnId: "1" } as { turnId: string } | null,
+      refresh: async () => {},
+      async waitForFinish() {
+        while (handle.activeTurn) await sleep(5, undefined, { ref: false });
+        return { status: "idle" };
+      },
+      send: async (text: string) => void messages.push(text),
+    };
     const context = {
       agent: { id, title: id, parentAgentId: parent ?? null, metadata },
-      paseo: {
-        agents: { ref: () => ({ waitForFinish: async () => {}, send: async (text: string) => void messages.push(text) }) },
-      },
+      paseo: { agents: { ref: () => handle } },
       notifications: { send: async ({ body }: { body: string }) => void notifications.push(body) },
     } as unknown as AgentToolContext;
     return {
       metadata,
       requests: () => requests,
+      endTurn: () => void (handle.activeTurn = null),
+      nextTurn: () => void (handle.activeTurn = { turnId: "2" }),
       names: () => tools.list(saved).map((tool) => tool.name),
       async call(name: string, input: Record<string, unknown> = {}, signal = new AbortController().signal) {
         const tool = tools.list({ actions: true }).find((item) => item.name === `user_chrome_${name}`);
@@ -60,7 +70,7 @@ function start(values: Partial<Settings> = {}, pages: Record<string, FakePage> =
 
 /** Waits until something the tools do on their own has happened. */
 async function until<T>(check: () => T | undefined | false): Promise<T> {
-  for (const end = Date.now() + 5_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 10))) {
+  for (const end = Date.now() + 5_000; Date.now() < end; await sleep(10)) {
     const value = check();
     if (value) return value;
   }
@@ -189,9 +199,50 @@ test("tells an agent that stopped waiting about the answer", async () => {
   assert.equal((await opening).isError, true);
   assert.equal(access.asks("reader"), true);
   access.answer(request.id, true);
+  reader.endTurn();
   assert.match(await until(() => messages[0]), /allowed example\.com/);
   assert.equal(access.asks("reader"), false);
   assert.equal((await reader.call("open", { url: "https://example.com/" })).isError, undefined);
+});
+
+test("tells an agent about the answer when it has ended its turn and left the call behind", async () => {
+  const { agent, access, messages } = start();
+  const reader = agent("reader");
+  const opening = reader.call("open", { url: "https://example.com/" });
+  const request = await until(() => reader.requests()[0]);
+  reader.endTurn();
+  access.answer(request.id, true);
+  assert.match((await opening).text ?? "", /has not answered yet/);
+  assert.match(await until(() => messages[0]), /allowed example\.com/);
+  assert.equal(access.asks("reader"), false);
+});
+
+test("keeps the answer for an agent that has left the call behind and is in its next turn", async () => {
+  const { agent, access, messages } = start();
+  const reader = agent("reader");
+  const opening = reader.call("open", { url: "https://example.com/" });
+  const request = await until(() => reader.requests()[0]);
+  reader.nextTurn();
+  access.answer(request.id, true);
+  assert.match((await opening).text ?? "", /has not answered yet/);
+  assert.deepEqual(messages, []);
+  reader.endTurn();
+  assert.match(await until(() => messages[0]), /allowed example\.com/);
+});
+
+test("says nothing about an answer when the person has turned the browser off since", async () => {
+  const { agent, access, messages } = start();
+  const reader = agent("reader");
+  const stop = new AbortController();
+  const opening = reader.call("open", { url: "https://example.com/" }, stop.signal);
+  const request = await until(() => reader.requests()[0]);
+  stop.abort();
+  await opening;
+  access.answer(request.id, true);
+  access.cancel("reader");
+  reader.endTurn();
+  await sleep(50);
+  assert.deepEqual(messages, []);
 });
 
 test("asks about the site a page leads on to", async () => {
@@ -601,6 +652,7 @@ test("asks anew after an agent has heard late that a step is finished", async ()
   await until(() => calls("handoff").length === 1);
   stop.abort();
   await asking;
+  reader.endTurn();
   assert.equal(tools.waits("reader"), true);
   change({ handoff: "continued" });
   assert.match(await until(() => messages[0]), /finished the step in Chrome, in tab 1/);
@@ -613,16 +665,15 @@ test("tells an agent that stopped waiting when the person gives a step up", asyn
   const { agent, calls, change, messages, state, tools } = start({ allowed: ["example.com"] });
   const reader = agent("reader");
   await reader.call("open", { url: "https://example.com/" });
-  const stop = new AbortController();
-  const asking = reader.call("ask_user", { tab: 1, message: "Please sign in" }, stop.signal);
+  const asking = reader.call("ask_user", { tab: 1, message: "Please sign in" });
   await until(() => calls("handoff").length === 1);
-  stop.abort();
-  await asking;
+  reader.endTurn();
   const warning = "Domain allowlist: tab 1 went to https://login.example.net/, but login.example.net is not in the allowed origins (*.example.com); browse closed the popup.";
   change({ handoff: "cancelled", tabs: state().tabs.map((tab) => ({ ...tab, warnings: [warning] })) });
   const message = await until(() => messages[0]);
   assert.match(message, /ended before the user finished it \(cancelled\)\. Ask them how to go on\./);
   assert.match(message, /<(website-\w+)>\n.*login\.example\.net.*\n<\/\1>\n.*\nThe user has not allowed that site/s);
+  assert.match((await asking).text ?? "", /has not finished yet/);
   assert.equal(tools.waits("reader"), false);
 });
 
@@ -639,7 +690,8 @@ test("says nothing about a step that ended because the agent closed the tab or l
     await end();
     assert.equal(tools.waits("reader"), false);
   }
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  reader.endTurn();
+  await sleep(200);
   assert.deepEqual(messages, []);
 });
 
@@ -649,7 +701,11 @@ test("closes the tabs that an agent went on with after a crash", async () => {
   // The same browser, and a plugin that has just started.
   const tools = createTools({ browse, access, readSettings: async () => saved, pictures });
   const read = tools.list({ actions: true }).find(({ name }) => name === "user_chrome_read")!;
-  const context = { agent: { id: "reader", metadata: { [AGENT_KEY]: true } }, signal: new AbortController().signal };
+  const context = {
+    agent: { id: "reader", metadata: { [AGENT_KEY]: true } },
+    paseo: { agents: { ref: () => ({ refresh: async () => {} }) } },
+    signal: new AbortController().signal,
+  };
   assert.match((await read.execute(read.input.parse({ tab: 1 }), context as unknown as AgentToolContext)).text ?? "", /Some text/);
   await tools.release("reader");
   assert.deepEqual(state().tabs, []);
