@@ -34,6 +34,13 @@ async function update(change) {
   }
 }
 
+/** The state without the lock, or nothing while another command writes it. */
+function peek() {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {}
+}
+
 const print = (value) => console.log(typeof value === "string" ? value : JSON.stringify(value, null, 2));
 const fail = (message) => {
   print(message);
@@ -59,10 +66,17 @@ function visit(state, tab, address) {
   const stopped = refusal(tab.allowedOrigins, address);
   if (stopped) return `Domain allowlist: tab ${tab.tab} started to navigate to ${address}, but ${stopped}; browse stopped it. ${ask}`;
   const url = state.pages[address]?.redirect ?? address;
-  const { proxy } = state;
-  const reason = refusal(tab.allowedOrigins, url, proxy && `its document came from the private address ${proxy} (name it exactly in the allowlist to allow it)`);
+  const reason = refusal(tab.allowedOrigins, url);
   Object.assign(tab, reason ? { url: "about:blank", title: "" } : { url, title: state.pages[url]?.title ?? "A page" });
   if (reason) return `Domain allowlist: tab ${tab.tab} went to ${url}, but ${reason}; browse sent the tab back to about:blank. ${ask}`;
+}
+
+/** Takes a tab to where its page goes by itself. Returns what browse says about it later. */
+function drift(state, tab) {
+  const { next } = state.pages[tab.url] ?? {};
+  const stopped = next && visit(state, tab, next);
+  if (stopped) tab.warnings.push(stopped);
+  return stopped;
 }
 
 /** What browse answers to nearly everything while the page has a message box open. */
@@ -122,10 +136,7 @@ const tools = {
 
   wait_for: ({ tab: id, text }) =>
     update((state) => {
-      const tab = state.tabs.find((item) => item.tab === id);
-      const { next } = state.pages[tab?.url] ?? {};
-      const stopped = next && text && visit(state, tab, next);
-      if (stopped) tab.warnings.push(stopped);
+      const stopped = text && drift(state, state.tabs.find((item) => item.tab === id));
       if (stopped || text === "never") return fail("Timed out waiting for text");
       print({ ok: true, waitedMs: 1 });
     }),
@@ -155,9 +166,13 @@ const tools = {
   click: ({ tab: id, ref }) =>
     update((state) => {
       const tab = state.tabs.find((item) => item.tab === id);
-      const target = state.pages[tab.url]?.links?.[ref];
+      const { links, outline } = state.pages[tab.url] ?? {};
+      const target = links?.[ref];
+      if (target === "gone") return fail(`No element matches ref ${ref}\n\nFresh snapshot (use these refs, no need to call snapshot again):\n${outline}`);
       const stopped = target && visit(state, tab, target);
-      print({ clicked: ref, url: tab.url, ...(target && !stopped ? { navigated: true, title: tab.title } : {}) });
+      const { alert } = state.pages[tab.url] ?? {};
+      const dialog = alert && { type: "alert", message: alert, pending: true, next: 'call dialog with action "accept" or "dismiss"; the page is paused until then' };
+      print({ clicked: ref, url: tab.url, ...(target && !stopped ? { navigated: true, ...(dialog ? { dialog } : { title: tab.title }) } : {}) });
       if (stopped) tab.warnings.push(stopped);
     }),
 
@@ -172,7 +187,8 @@ const tools = {
       delete page.alert;
     }),
 
-  async screenshot() {
+  async screenshot({ tab: id }) {
+    await update((state) => void drift(state, state.tabs.find((item) => item.tab === id)));
     const path = process.argv[process.argv.indexOf("--output") + 1];
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
@@ -184,7 +200,8 @@ const tools = {
       state.tabs.find((item) => item.tab === tab).handoff = { message };
     });
     for (;;) {
-      const outcome = await update((state) => state.handoff);
+      // The plugin can stop this command at any moment, and a lock would stay behind.
+      const outcome = peek()?.handoff;
       if (outcome) return outcome === "continued" ? print({ outcome, tab }) : fail({ outcome, tab });
       await sleep(20);
     }
@@ -206,7 +223,7 @@ const tools = {
 
 async function main() {
   if (name === "status") {
-    const { connected, running = true, agents = [] } = JSON.parse(readFileSync(file, "utf8"));
+    const { connected, running = true, agents = [] } = await update((state) => state);
     const setup = { installed: true, version: "0.5.2", executable: "browse", agents };
     if (!running) return print({ relay: { running: false, endpoint: "http://127.0.0.1:19988" }, setup });
     return print({

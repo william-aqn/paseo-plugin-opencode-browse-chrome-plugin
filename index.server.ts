@@ -1,10 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createAccess } from "./server/access.ts";
 import { createBrowse } from "./server/browse.ts";
 import { createConnectionCheck } from "./server/connection.ts";
+import { makePictureFolder } from "./server/pictures.ts";
 import { addSwitches } from "./server/switches.ts";
 import { createTools } from "./server/tools.ts";
 import { answerSiteRequest, applySwitches, checkConnection, siteRequests } from "./shared/contracts.ts";
@@ -21,7 +20,7 @@ export default function contribute(server: PluginServerContext) {
 
   const browse = createBrowse();
   const access = createAccess(readSettings);
-  const pictures = mkdtempSync(join(tmpdir(), "opencode-browse-chrome-"));
+  const pictures = makePictureFolder();
   const tools = createTools({ browse, access, readSettings, pictures });
 
   async function release(agentId: string) {
@@ -39,8 +38,7 @@ export default function contribute(server: PluginServerContext) {
   // Paseo also closes agents that nobody has used for an hour. The answer to a question brings such an agent back, so
   // the questions stay.
   server.addHook("agent.close.after", async ({ agent }) => {
-    await tools.deletePictures(agent.id);
-    await tools.release(agent.id);
+    await tools.release(agent.id).finally(() => tools.deletePictures(agent.id));
   });
   server.addHook("agent.archive.after", async ({ agent }) => access.forget(agent.id));
 
@@ -53,7 +51,12 @@ export default function contribute(server: PluginServerContext) {
   });
 
   return async () => {
-    rmSync(pictures, { recursive: true, force: true });
-    await tools.stop();
+    // Paseo ends the plugin after two seconds, so neither waits for the other.
+    const closed = tools.stop();
+    try {
+      rmSync(pictures, { recursive: true, force: true });
+    } finally {
+      await closed;
+    }
   };
 }

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { afterEach, test } from "node:test";
 import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
 import contribute from "../index.server.ts";
@@ -235,6 +237,29 @@ test("closes an agent's tabs when it is switched off or closed, and when the plu
   assert.deepEqual(open(), ["https://example.net/"]);
   await cleanup?.();
   assert.deepEqual(open(), []);
+});
+
+test("closes tabs also when a program keeps the pictures from being deleted", async (t) => {
+  const { agent, close, state } = start({ sites: "any" });
+  const [first, second] = [await agent("first", true), await agent("second", true)];
+  await first.use("open", { url: "https://example.com/" });
+  await second.use("open", { url: "https://example.org/" });
+  t.mock.method(fs.promises, "rm", async () => {
+    throw new Error("in use");
+  });
+  t.mock.method(fs, "rmSync", () => {
+    throw new Error("in use");
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(close(first), /in use/);
+    assert.deepEqual(state().tabs.map(({ url }) => url), ["https://example.org/"]);
+    await assert.rejects(async () => cleanup?.(), /in use/);
+    assert.deepEqual(state().tabs, []);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });
 
 test("closes tabs after each answer when the settings say so, but not while the person works in one", async () => {

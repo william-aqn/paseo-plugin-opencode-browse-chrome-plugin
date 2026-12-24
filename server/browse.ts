@@ -324,7 +324,8 @@ export function createBrowse({ command, pause = 1_000 }: { command?: string; pau
   /** Closes tabs by id, or every tab opened with a label together with its pop-ups. */
   async function close(target: { tab: number } | { group: string }): Promise<void> {
     type Closed = { failed?: { tab: number; error: string }[] };
-    const { value } = await json<Closed>("tabs", { action: "close", ...target }, { timeout: 15_000 });
+    // browse closes them one after another and gives each 10 seconds.
+    const { value } = await json<Closed>("tabs", { action: "close", ...target }, { timeout: 25_000 });
     // browse reports success when at least one tab has closed.
     const failed = list<{ tab: number; error: string }>(value?.failed);
     if (failed.length) throw new BrowseError("tool", failed.map(({ tab, error }) => `Tab ${tab} did not close: ${error}`).join("\n"));

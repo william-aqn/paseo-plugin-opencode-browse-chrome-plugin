@@ -95,7 +95,7 @@ const text = await chrome.withPage("https://example.com/", async ({ tab }) => {
 - A page can lead elsewhere, ask for a sign-in or answer too late. Look at `url`, `status`, `challenge`, `pending` and `notes`, which has browse's warnings, before you rely on the text.
 - Every failure is a `BrowseError`, and its `kind` says which: `not-installed`, `tool`, `unsupported`, `service`, `timeout`, `arguments` or `output`.
 - A request from a plugin's screen has 30 seconds in Paseo, and a page can take longer. Start the reading in the background and let the screen ask for the result.
-- The module sets no limits of its own. Pass `allowedOrigins` and `readOnly` if an address or a step comes from an agent or from a page. When Chrome uses a proxy, browse takes every page for one of the person's own network and stops it, unless `allowedOrigins` names the exact host.
+- The module sets no limits of its own. Pass `allowedOrigins` and `readOnly` if an address or a step comes from an agent or from a page. Some VPN programs give every site a stand-in address, and browse takes that for one of the person's own network. It then refuses a site that only a wildcard such as `*.example.com` allows: name the exact host.
 
 ## Develop
 

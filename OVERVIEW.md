@@ -38,6 +38,6 @@ Page text and screenshots go to the agent, and through it to the agent's model p
 - The limits cover the tools of this plugin. An agent that runs commands on the computer can start `browse` itself, and it may have other tools for browsers. Give Chrome only to agents you trust with your accounts.
 - The list of sites covers the pages an agent opens, not the frames inside them or the requests they make.
 - A tab that an agent hands to you keeps to the allowed sites too. If signing in there leads through another site, as "Continue with Google" does, sign in in a tab of your own first. Agents' tabs share your sign-ins.
-- When Chrome goes through a proxy or some VPN programs, OpenCode Browse cannot hold a tab to the allowed sites, and the plugin's own checks remain. Another site can then load in an agent's tab, but the plugin does not show it to the agent.
+- With some VPN programs, OpenCode Browse cannot hold a tab to the allowed sites, and the plugin's own checks remain. Another site can then load in an agent's tab, but the plugin does not show it to the agent.
 - Chrome shows a debugging notice while an agent works in it.
 - Some providers ask for approval of each new tool as well. Codex does so in its default mode.

@@ -12,14 +12,18 @@ export class Waiting<T> {
   #taken = false;
 
   /** `late` is called when the agent has not taken the result. It returns a message for the agent, if it needs one. */
-  constructor(result: Promise<T>, { agent, paseo }: AgentToolContext, late: (value: T) => string | undefined) {
+  constructor(
+    result: Promise<T>,
+    { agent, paseo }: AgentToolContext,
+    late: (value: T) => string | undefined | Promise<string | undefined>,
+  ) {
     this.#result = result;
     const deliver = async (value: T) => {
       if (this.#calls > 0) return;
       const ref = paseo.agents.ref(agent.id);
       // A running agent may be about to call again and find the result itself.
       await ref.waitForFinish().catch(() => undefined);
-      const message = this.#taken ? undefined : late(value);
+      const message = this.#taken ? undefined : await late(value);
       if (message) await ref.send(message, { activeTurnBehavior: "queue" });
     };
     result.then(deliver).catch((error: unknown) => console.error("Could not tell the agent about an answer:", error));

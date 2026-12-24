@@ -14,12 +14,13 @@ export interface FakePage {
   status?: number;
   challenge?: unknown;
   redirect?: string;
-  /** Where the page goes by itself while somebody waits for a text on it. */
+  /** Where the page goes by itself while somebody waits for a text on it or takes its picture. */
   next?: string;
   /** Its site has not answered when browse stops waiting, or browse waits for good. */
   slow?: boolean | "never";
   /** It does not load. */
   broken?: boolean;
+  /** Where a click on a control leads, or `gone` for a control that the page no longer has. */
   links?: Record<string, string>;
 }
 
@@ -36,6 +37,8 @@ export interface FakeState {
     allowedOrigins?: string[];
     readOnly?: boolean;
     warnings?: string[];
+    /** What the person is asked to do in it. */
+    handoff?: { message: string };
   }[];
   pages: Record<string, FakePage>;
   calls: [tool: string, args: Record<string, unknown>][];
@@ -43,8 +46,6 @@ export interface FakeState {
   handoff?: string;
   /** A tab that does not close. */
   stuck?: number;
-  /** The address of the proxy that Chrome gets every page from. */
-  proxy?: string;
   /** The address that every site's name leads to. */
   names?: string;
 }
@@ -63,12 +64,12 @@ export function fakeBrowse(initial: Partial<FakeState> = {}) {
   const file = join(home, `${randomUUID()}.json`);
   /** Reads the state and changes it, under the lock that the stand-in uses too. */
   function update(patch?: Partial<FakeState>): FakeState {
-    for (;;) {
+    for (const end = Date.now() + 10_000; ; ) {
       try {
         mkdirSync(`${file}.lock`);
         break;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || Date.now() > end) throw error;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
       }
     }
