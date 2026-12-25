@@ -62,7 +62,7 @@ const chrome = createBrowse();
 export async function readNews(url: string) {
   try {
     const { title, text, challenge } = await chrome.readPage(url);
-    if (challenge) return { problem: "The site checks for humans. Open it in Chrome yourself first." };
+    if (challenge) return { problem: "The site checks for humans. Wait for the captcha solver extension or open it in Chrome yourself first." };
     return { title, text };
   } catch (error) {
     if (error instanceof BrowseError && error.kind === "not-installed")

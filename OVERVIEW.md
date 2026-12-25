@@ -23,7 +23,8 @@ An agent asks before it opens a new site. The question appears in its chat, and 
 
 - Open pages in background tabs, read their text or structure, scroll and take screenshots.
 - Click, type, pick options, press keys and answer message boxes. You can turn this off so that agents only read.
-- Hand a tab to you for a step that is yours, such as signing in, a one-time code, a payment or a human check. The tab shows the agent's message and a button to continue.
+- Hand a tab to you for a step that is yours, such as signing in, a one-time code or a payment. The tab shows the agent's message and a button to continue.
+- Wait for a captcha solver extension in Chrome to solve a human check, then read the page again; the tab is handed to you only if the check does not go away.
 
 An agent works only in the tabs it has opened. It gets no tools for running scripts, reading cookies or uploading files. Its tabs close when it is closed or archived, when you turn Chrome off for it and when the plugin stops, or after every answer if you choose so.
 
