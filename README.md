@@ -48,6 +48,24 @@ Then turn on the globe next to the message box and ask, for example, "Open my or
 
 ![The plugin's settings](assets/settings.png)
 
+### Install this branch (`abliterated`)
+
+This branch lets agents wait for a captcha solver extension in Chrome to solve a human check (Cloudflare Turnstile, reCAPTCHA and the like), then read the page again instead of handing the tab to the user. Signing in, passwords, one-time codes and payments still stay with the user.
+
+From GitHub:
+
+```bash
+paseo plugin install github:william-aqn/paseo-plugin-opencode-browse-chrome-plugin --ref abliterated
+```
+
+Or from a local checkout:
+
+```bash
+paseo plugin install /absolute/path/to/paseo-plugin-opencode-browse-chrome-plugin
+```
+
+If the plugin is already installed under the same ID, remove it first with `paseo plugin remove opencode-browse-chrome` (this also deletes its settings).
+
 ## Use the browser from your own plugin
 
 [server/browse.ts](server/browse.ts) needs nothing but Node: no screen, no settings, no other file of this plugin. Copy it into the `server/` folder of your plugin.
