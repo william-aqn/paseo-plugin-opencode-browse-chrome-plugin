@@ -25,6 +25,8 @@ Version 0.1.0 has been tried in Paseo 0.22.4 on Windows with Codex agents and a 
    git:william-aqn/paseo-plugin-opencode-browse-chrome-plugin
    ```
 
+   Both install `main`. For this branch use [its own command](#install-this-branch-abliterated) instead.
+
 2. Install OpenCode Browse on the computer where Paseo runs. The plugin's settings show the same command.
 
    Linux and macOS, in a terminal:
@@ -58,13 +60,21 @@ From GitHub:
 paseo plugin install github:william-aqn/paseo-plugin-opencode-browse-chrome-plugin --ref abliterated
 ```
 
-Or from a local checkout:
+Or from a local checkout of this branch:
 
 ```bash
 paseo plugin install /absolute/path/to/paseo-plugin-opencode-browse-chrome-plugin
 ```
 
 If the plugin is already installed under the same ID, remove it first with `paseo plugin remove opencode-browse-chrome` (this also deletes its settings).
+
+To update, name the branch again:
+
+```bash
+paseo plugin update opencode-browse-chrome --ref abliterated
+```
+
+Paseo does not remember the branch. Without `--ref`, or with `--all`, it [compares with `main`](https://paseo.sh/docs/reference/plugins#cli-reference): it does not see new commits here, and once `main` gets new ones it offers to switch the plugin to `main`, where human checks go to the user again. For a local checkout run `git pull` there and then `paseo plugin reload opencode-browse-chrome`.
 
 ## Use the browser from your own plugin
 
