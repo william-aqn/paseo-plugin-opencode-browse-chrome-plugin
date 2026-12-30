@@ -52,7 +52,7 @@ Then turn on the globe next to the message box and ask, for example, "Open my or
 
 ### Install this branch (`abliterated`)
 
-This branch lets agents wait for a captcha solver extension in Chrome to solve a human check (Cloudflare Turnstile, reCAPTCHA and the like), then read the page again instead of handing the tab to the user. Signing in, passwords, one-time codes and payments still stay with the user.
+This branch lets agents wait for a captcha solver extension in Chrome to solve a human check (Cloudflare Turnstile, reCAPTCHA and the like), then read the page again. For signing in, a one-time code or a payment, user_chrome_ask_user passes the tab to the user.
 
 From GitHub:
 

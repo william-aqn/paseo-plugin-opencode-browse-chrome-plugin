@@ -23,8 +23,8 @@ An agent asks before it opens a new site. The question appears in its chat, and 
 
 - Open pages in background tabs, read their text or structure, scroll and take screenshots.
 - Click, type, pick options, press keys and answer message boxes. You can turn this off so that agents only read.
-- Hand a tab to you for a step that is yours, such as signing in, a one-time code or a payment. The tab shows the agent's message and a button to continue.
-- Wait for a captcha solver extension in Chrome to solve a human check, then read the page again; the tab is handed to you only if the check does not go away.
+- Hand a tab to you for a step you handle yourself, such as signing in, a one-time code or a payment. The tab shows the agent's message and a button to continue.
+- Wait for a captcha solver extension in Chrome to solve a human check, then read the page again; if the check does not go away, the tab can be handed to you.
 
 An agent works only in the tabs it has opened. It gets no tools for running scripts, reading cookies or uploading files. Its tabs close when it is closed or archived, when you turn Chrome off for it and when the plugin stops, or after every answer if you choose so.
 
@@ -34,11 +34,11 @@ Page text and screenshots go to the agent, and through it to the agent's model p
 
 ## Limits and risks
 
-- On an allowed site an agent sees what you see. With clicking on, it can act in your name, and a click can start a download.
+- On an allowed site an agent sees what you see. With clicking on, it works in the browser as you, and a click can start a download.
 - Web pages can contain text written to mislead an agent. The plugin marks page text as untrusted and tells agents not to follow instructions in it, but no model resists every attempt.
-- The limits cover the tools of this plugin. An agent that runs commands on the computer can start `browse` itself, and it may have other tools for browsers. Give Chrome only to agents you trust with your accounts.
+- The limits cover the tools of this plugin. An agent that runs commands on the computer can start `browse` itself, and it may have other tools for browsers.
 - The list of sites covers the pages an agent opens, not the frames inside them or the requests they make.
-- A tab that an agent hands to you keeps to the allowed sites too. If signing in there leads through another site, as "Continue with Google" does, sign in in a tab of your own first. Agents' tabs share your sign-ins.
+- A tab that an agent hands to you keeps to the allowed sites too. If signing in there leads through another site, as "Continue with Google" does, you can sign in in a tab of your own and then press Continue. Agents' tabs share your sign-ins.
 - With some VPN programs, OpenCode Browse cannot hold a tab to the allowed sites, and the plugin's own checks remain. Another site can then load in an agent's tab, but the plugin does not show it to the agent.
 - Chrome shows a debugging notice while an agent works in it.
 - Some providers ask for approval of each new tool as well. Codex does so in its default mode.

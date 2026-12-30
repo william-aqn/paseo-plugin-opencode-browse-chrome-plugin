@@ -84,6 +84,6 @@
     "title": "What to keep in mind",
     "accounts": "On an allowed site the agent sees and can do what you can: it uses your account. What it reads goes to the model provider of that agent.",
     "pages": "A page can contain text that tries to talk the agent into something. The agent is told to ignore it, but no model does so every time.",
-    "bypass": "These limits are a guardrail, not a wall. An agent that runs commands on this computer or has other tools for browsers can get around them."
+    "bypass": "These limits cover the tools of this plugin. An agent that runs commands on this computer or has other browser tools works under its own settings."
   }
 }
